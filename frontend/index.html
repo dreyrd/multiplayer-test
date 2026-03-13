@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Square Battle Arena Multiplayer</title>
+
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #2c3e50;
+      color: #ecf0f1;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 24px 16px 40px;
+      gap: 20px;
+    }
+
+    /* ─── Header ───────────────────────────────────────────────────────────── */
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #f1c40f;
+      text-shadow: 0 0 18px rgba(241, 196, 15, 0.5);
+    }
+
+    /* ─── Connection Status Badge ──────────────────────────────────────────── */
+    #status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 6px 16px;
+      border-radius: 20px;
+      border: 1px solid transparent;
+      transition: background 0.3s, color 0.3s, border-color 0.3s;
+    }
+
+    #status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      transition: background 0.3s;
+    }
+
+    /* State: connecting */
+    #status-bar.connecting {
+      background: rgba(241, 196, 15, 0.12);
+      border-color: #f1c40f;
+      color: #f1c40f;
+    }
+    #status-bar.connecting #status-dot {
+      background: #f1c40f;
+      animation: pulse 1s infinite;
+    }
+
+    /* State: connected */
+    #status-bar.connected {
+      background: rgba(46, 204, 113, 0.12);
+      border-color: #2ecc71;
+      color: #2ecc71;
+    }
+    #status-bar.connected #status-dot {
+      background: #2ecc71;
+    }
+
+    /* State: disconnected */
+    #status-bar.disconnected {
+      background: rgba(231, 76, 60, 0.12);
+      border-color: #e74c3c;
+      color: #e74c3c;
+    }
+    #status-bar.disconnected #status-dot {
+      background: #e74c3c;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ─── Canvas Wrapper ───────────────────────────────────────────────────── */
+    #canvas-wrapper {
+      position: relative;
+      border-radius: 12px;
+      box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.08),
+        0 8px 32px rgba(0, 0, 0, 0.6),
+        0 0 60px rgba(52, 152, 219, 0.15);
+      overflow: hidden; /* clips the canvas corners */
+    }
+
+    #gameCanvas {
+      display: block;
+      background-color: #1a252f;
+      border-radius: 12px;
+    }
+
+    /* ─── Instructions ─────────────────────────────────────────────────────── */
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px 24px;
+      max-width: 820px;
+      font-size: 0.82rem;
+      color: #95a5a6;
+    }
+
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #34495e;
+      border: 1px solid #5d6d7e;
+      border-bottom: 3px solid #2c3e50;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #ecf0f1;
+      min-width: 30px;
+      text-align: center;
+      font-family: monospace;
+    }
+
+    .control-label {
+      color: #bdc3c7;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ─── Title ─────────────────────────────────────────────────────────── -->
+  <h1>⚔ Square Battle Arena Multiplayer</h1>
+
+  <!-- ─── Connection Status ─────────────────────────────────────────────── -->
+  <div id="status-bar" class="connecting">
+    <div id="status-dot"></div>
+    <span id="status-text">Conectando...</span>
+  </div>
+
+  <!-- ─── Game Canvas ───────────────────────────────────────────────────── -->
+  <div id="canvas-wrapper">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+  </div>
+
+  <!-- ─── Controls Legend ───────────────────────────────────────────────── -->
+  <div id="controls">
+    <div class="control-item">
+      <span class="key">W</span> <span class="key">↑</span>
+      <span class="control-label">Pular</span>
+    </div>
+    <div class="control-item">
+      <span class="key">A</span> <span class="key">←</span>
+      <span class="control-label">Mover Esquerda</span>
+    </div>
+    <div class="control-item">
+      <span class="key">D</span> <span class="key">→</span>
+      <span class="control-label">Mover Direita</span>
+    </div>
+    <div class="control-item">
+      <span class="key">SPACE</span>
+      <span class="control-label">Atirar</span>
+    </div>
+  </div>
+
+  <!-- ─── Game Script ───────────────────────────────────────────────────── -->
+  <script>
+    'use strict';
+
+    // ════════════════════════════════════════════════════════════════════════
+    // CONFIGURAÇÕES
+    // ════════════════════════════════════════════════════════════════════════
+
+    // Detecta automaticamente o host atual (funciona em localhost, Docker ou produção).
+    // O Nginx faz o proxy de /ws para o backend — o browser só precisa saber o host da página.
+    const _proto       = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const WS_URL       = `${_proto}//${window.location.host}/ws`;
+    const RECONNECT_MS = 3000;   // tentativa de reconexão após N ms
+
+    // Dimensões do canvas (espelham os atributos HTML)
+    const CANVAS_W      = 800;
+    const CANVAS_H      = 400;
+
+    // Dimensões de desenho dos jogadores
+    const PLAYER_SIZE   = 30;     // largura e altura do quadrado do jogador
+    const HP_BAR_W      = 34;     // largura da barra de vida
+    const HP_BAR_H      = 5;      // altura da barra de vida
+    const HP_BAR_OFFSET = 8;      // distância acima do topo do quadrado
+
+    // Chão
+    const GROUND_H      = 20;     // altura da faixa de chão em pixels
+
+    // ════════════════════════════════════════════════════════════════════════
+    // REFERÊNCIAS DOM
+    // ════════════════════════════════════════════════════════════════════════
+
+    const canvas     = document.getElementById('gameCanvas');
+    const ctx        = canvas.getContext('2d');
+    const statusBar  = document.getElementById('status-bar');
+    const statusDot  = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+
+    // ════════════════════════════════════════════════════════════════════════
+    // ESTADO DO JOGO (preenchido pelo servidor — o JS não calcula nada aqui)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * gameState reflete exatamente a última mensagem recebida do servidor.
+     * Estrutura esperada:
+     * {
+     *   players: {
+     *     "<id>": { x, y, color, hp, max_hp }
+     *   },
+     *   projectiles: [
+     *     { x, y, color, width, height }, ...
+     *   ]
+     * }
+     */
+    let gameState = { players: {}, projectiles: [] };
+
+    // ════════════════════════════════════════════════════════════════════════
+    // ESTADO DAS TECLAS (mantido localmente apenas para envio ao servidor)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * keys armazena o estado booleano atual de cada tecla de ação.
+     * Este objeto é enviado integralmente ao servidor a cada mudança de tecla
+     * para que ele processe o input de forma autoritativa.
+     */
+    const keys = {
+      left:  false,
+      right: false,
+      jump:  false,
+      shoot: false,
+    };
+
+    // ════════════════════════════════════════════════════════════════════════
+    // WEBSOCKET
+    // ════════════════════════════════════════════════════════════════════════
+
+    let socket = null;
+
+    /** Atualiza o badge de status de conexão na UI. */
+    function setStatus(state, text) {
+      statusBar.className  = state;  // 'connecting' | 'connected' | 'disconnected'
+      statusText.textContent = text;
+    }
+
+    /** Abre (ou reabre) a conexão WebSocket com o servidor. */
+    function connect() {
+      setStatus('connecting', 'Conectando...');
+
+      socket = new WebSocket(WS_URL);
+
+      // ── Conexão estabelecida ─────────────────────────────────────────────
+      socket.addEventListener('open', () => {
+        setStatus('connected', 'Conectado');
+        console.log('[WS] Conexão estabelecida com', WS_URL);
+      });
+
+      // ── Mensagem recebida do servidor ────────────────────────────────────
+      socket.addEventListener('message', (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          // Atualiza o estado global; a renderização ocorre no loop de animação
+          if (data.players !== undefined || data.projectiles !== undefined) {
+            gameState.players     = data.players     ?? {};
+            gameState.projectiles = data.projectiles ?? [];
+          }
+        } catch (err) {
+          console.warn('[WS] Mensagem inválida recebida:', event.data, err);
+        }
+      });
+
+      // ── Conexão encerrada ────────────────────────────────────────────────
+      socket.addEventListener('close', () => {
+        setStatus('disconnected', 'Desconectado');
+        console.log('[WS] Conexão encerrada. Tentando reconectar em', RECONNECT_MS, 'ms…');
+        setTimeout(connect, RECONNECT_MS);
+      });
+
+      // ── Erro de conexão ──────────────────────────────────────────────────
+      socket.addEventListener('error', (err) => {
+        console.error('[WS] Erro:', err);
+        // O evento 'close' será disparado na sequência; a reconexão é tratada lá.
+      });
+    }
+
+    /**
+     * Envia o estado atual de todas as teclas ao servidor.
+     * Chamada sempre que qualquer tecla de ação muda de estado.
+     */
+    function sendInput() {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        const payload = JSON.stringify({ type: 'input', keys });
+        socket.send(payload);
+      }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // CAPTURA DE INPUT DO TECLADO
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Mapeia códigos de tecla para as ações do jogo.
+     * Múltiplos códigos podem mapear para a mesma ação (ex: W e ArrowUp → jump).
+     */
+    const KEY_MAP = {
+      'KeyA':        'left',
+      'ArrowLeft':   'left',
+      'KeyD':        'right',
+      'ArrowRight':  'right',
+      'KeyW':        'jump',
+      'ArrowUp':     'jump',
+      'Space':       'shoot',
+    };
+
+    document.addEventListener('keydown', (e) => {
+      const action = KEY_MAP[e.code];
+      if (!action) return;
+
+      // Ignora repetições de tecla mantida pressionada (keydown dispara repetidamente)
+      if (keys[action] === true) return;
+
+      e.preventDefault();           // impede scroll da página com setas/space
+      keys[action] = true;
+      sendInput();
+    });
+
+    document.addEventListener('keyup', (e) => {
+      const action = KEY_MAP[e.code];
+      if (!action) return;
+
+      e.preventDefault();
+      keys[action] = false;
+      sendInput();
+    });
+
+    // ════════════════════════════════════════════════════════════════════════
+    // RENDERIZAÇÃO (Canvas 2D)
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** Desenha o chão na base do canvas. */
+    function drawGround() {
+      ctx.fillStyle = '#5d6d7e';
+      ctx.fillRect(0, CANVAS_H - GROUND_H, CANVAS_W, GROUND_H);
+
+      // Linha de separação decorativa no topo do chão
+      ctx.fillStyle = '#7f8c8d';
+      ctx.fillRect(0, CANVAS_H - GROUND_H, CANVAS_W, 2);
+    }
+
+    /**
+     * Desenha um jogador (quadrado + barra de vida) dado seu estado.
+     * @param {Object} player - { x, y, color, hp, max_hp }
+     */
+    function drawPlayer(player) {
+      const { x, y, color, hp, max_hp } = player;
+
+      // ── Sombra suave sob o quadrado ──────────────────────────────────────
+      ctx.shadowColor   = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur    = 8;
+      ctx.shadowOffsetY = 4;
+
+      // ── Quadrado do jogador ──────────────────────────────────────────────
+      ctx.fillStyle = color ?? '#3498db';
+      ctx.fillRect(x, y, PLAYER_SIZE, PLAYER_SIZE);
+
+      // Remove sombra para os elementos seguintes
+      ctx.shadowColor  = 'transparent';
+      ctx.shadowBlur   = 0;
+      ctx.shadowOffsetY = 0;
+
+      // ── Borda do quadrado (destaque) ─────────────────────────────────────
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.lineWidth   = 1.5;
+      ctx.strokeRect(x + 0.75, y + 0.75, PLAYER_SIZE - 1.5, PLAYER_SIZE - 1.5);
+
+      // ── Barra de vida ────────────────────────────────────────────────────
+      const barX  = x + (PLAYER_SIZE - HP_BAR_W) / 2;  // centralizada horizontalmente
+      const barY  = y - HP_BAR_OFFSET - HP_BAR_H;       // acima do quadrado
+      const ratio = Math.max(0, Math.min(1, (hp ?? max_hp) / (max_hp || 1)));
+
+      // Fundo (vida perdida)
+      ctx.fillStyle = '#c0392b';
+      ctx.fillRect(barX, barY, HP_BAR_W, HP_BAR_H);
+
+      // Preenchimento (vida atual) — cor muda conforme quantidade de vida
+      const hpColor = ratio > 0.5 ? '#2ecc71' : ratio > 0.25 ? '#f39c12' : '#e74c3c';
+      ctx.fillStyle = hpColor;
+      ctx.fillRect(barX, barY, HP_BAR_W * ratio, HP_BAR_H);
+
+      // Borda fina da barra
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth   = 1;
+      ctx.strokeRect(barX, barY, HP_BAR_W, HP_BAR_H);
+    }
+
+    /**
+     * Desenha um projétil.
+     * @param {Object} proj - { x, y, color, width, height }
+     */
+    function drawProjectile(proj) {
+      const { x, y, color, width, height } = proj;
+
+      // Brilho ao redor do projétil
+      ctx.shadowColor = color ?? '#f1c40f';
+      ctx.shadowBlur  = 8;
+
+      ctx.fillStyle = color ?? '#f1c40f';
+      ctx.fillRect(x, y, width ?? 12, height ?? 8);
+
+      // Remove brilho
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur  = 0;
+    }
+
+    /**
+     * Tela exibida enquanto não há estado de jogo (aguardando servidor).
+     */
+    function drawWaitingScreen() {
+      ctx.fillStyle   = 'rgba(255,255,255,0.08)';
+      ctx.font        = 'bold 18px Segoe UI, sans-serif';
+      ctx.textAlign   = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Aguardando conexão com o servidor…', CANVAS_W / 2, CANVAS_H / 2);
+    }
+
+    /**
+     * Loop de renderização principal — executado a cada frame pelo browser.
+     * Apenas desenha o que o servidor enviou; NENHUMA lógica de física aqui.
+     */
+    function render() {
+      // Limpa o canvas inteiro
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+      const hasPlayers     = Object.keys(gameState.players).length > 0;
+      const hasProjectiles = gameState.projectiles.length > 0;
+
+      if (!hasPlayers && !hasProjectiles) {
+        // Ainda não recebemos nenhum estado do servidor
+        drawWaitingScreen();
+      } else {
+        // Desenha o cenário base
+        drawGround();
+
+        // Desenha todos os projéteis (abaixo dos jogadores)
+        for (const proj of gameState.projectiles) {
+          drawProjectile(proj);
+        }
+
+        // Desenha todos os jogadores
+        for (const id in gameState.players) {
+          drawPlayer(gameState.players[id]);
+        }
+      }
+
+      // Agenda o próximo frame
+      requestAnimationFrame(render);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // INICIALIZAÇÃO
+    // ════════════════════════════════════════════════════════════════════════
+
+    connect();          // inicia a conexão WebSocket
+    render();           // inicia o loop de renderização
+  </script>
+</body>
+</html>

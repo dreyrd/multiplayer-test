@@ -1,0 +1,11 @@
+# Ignora arquivos desnecessários no contexto de build do backend
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.venv
+venv/
+*.egg-info/
+.git/
+.gitignore

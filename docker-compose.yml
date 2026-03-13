@@ -1,0 +1,44 @@
+# ════════════════════════════════════════════════════════════════════════
+#  Square Battle Arena — Docker Compose
+#  Comando único para subir tudo:
+#      docker compose up --build
+#
+#  Acesse o jogo em:  http://localhost:8080
+#  O backend expõe:   ws://localhost:8000/ws
+# ════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── Backend: Servidor Autoritativo (FastAPI + Uvicorn) ────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: arena-backend
+    # Porta 8000 não é exposta ao host — o tráfego chega via Nginx (/ws → backend:8000).
+    # Para debug direto, descomente a linha abaixo:
+    # ports:
+    #   - "8000:8000"
+    restart: unless-stopped
+    # Healthcheck: garante que o backend esteja de pé antes do frontend
+    healthcheck:
+      # Verifica via socket TCP puro — não passa por proxy corporativo
+      test: ["CMD", "python", "-c",
+             "import socket; s=socket.socket(); s.settimeout(2); s.connect(('127.0.0.1', 8000)); s.close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # ── Frontend: Interface do Jogo (Nginx serving index.html) ────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: arena-frontend
+    ports:
+      - "8080:80"          # Jogo acessível em http://localhost:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
